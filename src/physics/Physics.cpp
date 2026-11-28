@@ -50,30 +50,34 @@ glm::vec3 Physics::resolveCollisions(Hitbox& hitbox, const glm::vec3& movement) 
     float lifting_x = 0.0f;
     float lifting_z = 0.0f;
 
-    result.x = resolveAxis(hitbox, result, 0, &lifting_x);
-    result.z = resolveAxis(hitbox, result, 2, &lifting_z);
+    float resolved_x = resolveAxis(hitbox, result, 0, &lifting_x);
+    float resolved_z = resolveAxis(hitbox, result, 2, &lifting_z);
     result.y = resolveAxis(hitbox, result, 1);
+
+    if (!lifting_x) result.x = resolved_x;
+    if (!lifting_z) result.z = resolved_z;
+
+    float lifting = std::max(lifting_x, lifting_z);
+    if (lifting) result.y += (lifting + 0.1f);
 
     // Binary search fallback for corner cases:
     // per-axis checks allow X and Z individually, but their combination
     // with Y pushes the hitbox corner into the terrain.
     // Search along `result` to find the nearest non-colliding position.
-    if (isColliding(hitbox.position + result, hitbox.halfSize)) {
-        glm::vec3 safe(0);
-        glm::vec3 unsafe = result;
-        for (int i = 0; i < 6; i++) {
-            glm::vec3 mid = (safe + unsafe) * 0.5f;
-            if (isColliding(hitbox.position + mid, hitbox.halfSize)) {
-                unsafe = mid;
-            } else {
-                safe = mid;
-            }
-        }
-        result = safe;
-    }
+    // if (isColliding(hitbox.position + result, hitbox.halfSize)) {
+    //     glm::vec3 safe(0);
+    //     glm::vec3 unsafe = result;
+    //     for (int i = 0; i < 6; i++) {
+    //         glm::vec3 mid = (safe + unsafe) * 0.5f;
+    //         if (isColliding(hitbox.position + mid, hitbox.halfSize)) {
+    //             unsafe = mid;
+    //         } else {
+    //             safe = mid;
+    //         }
+    //     }
+    //     result = safe;
+    // }
 
-    float lifting = std::max(lifting_x, lifting_z);
-    if (lifting && hitbox.isGrounded) result.y += (lifting + 0.2f);
     return result;
 }
 
@@ -107,16 +111,19 @@ bool Physics::isColliding(const glm::vec3& center, const glm::vec3& halfSize, fl
     float dY = (max.y - min.y) / 10;
     float dZ = (max.z - min.z) / 10;
 
+    if (lifting != nullptr) *lifting = 0.0f;
+
     for (float y = max.y; y >= min.y; y -= dY) {
         for (float x = min.x; x <= max.x; x += dX) {
             for (float z = min.z; z <= max.z; z += dZ) {
                 if (Engine::pTerrain->get_material_at(x, y, z) == PhysicsMaterial::SOLID) {
-                    if (lifting != nullptr) *lifting = y - min.y;
                     return true;
                 }
             }
         }
+        if (lifting != nullptr) *lifting = y - min.y;
     }
+    if (lifting != nullptr) *lifting = 0.0f;
     return false;
 }
 
